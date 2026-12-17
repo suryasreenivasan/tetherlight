@@ -66,7 +66,9 @@ If you pick a different repo name, update the `og:image` URL in `index.html` so 
 ```
 index.html      page, overlays (title / pause / game over), HUD
 style.css       UI styling, responsive tweaks
-js/game.js      game loop, physics, level generation, rendering, input, UI flow
+js/sim.js       the world: course generation and rope physics (no DOM, also runs headless)
+js/draw.js      all the drawing: sky, lanterns, lava, glow sprites
+js/game.js      game loop, input, UI flow
 js/audio.js     Web Audio sound effects
 assets/         icon, social preview image, README GIF
 ```
