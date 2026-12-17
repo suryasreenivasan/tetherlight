@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Tetherlight · a one-button swing game</title>
+  <meta name="description" content="Hold to latch onto a lantern, let go to fly. A tiny one-button swing game you can play in your browser.">
+  <meta name="theme-color" content="#120a24">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta property="og:title" content="Tetherlight">
+  <meta property="og:description" content="Hold to latch. Let go to fly. How far can you swing?">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://suryasreenivasan.github.io/tetherlight/assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="Tetherlight game area"></canvas>
+
+  <div id="hud" hidden>
+    <div id="hud-score">0</div>
+    <div id="hud-sub">0 m · ✦ 0</div>
+  </div>
+
+  <div id="corner">
+    <button id="btn-pause" class="icon" aria-label="Pause" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
+    </button>
+    <button id="btn-mute" class="icon" aria-label="Mute"></button>
+  </div>
+
+  <section id="screen-title" class="screen">
+    <h1 class="logo">TETHER<span>LIGHT</span></h1>
+    <p class="tag">Hold to latch. Let go to fly.</p>
+    <button id="btn-play" class="big">Play</button>
+    <p class="best">Best score: <b id="title-best">0</b></p>
+    <ul class="how">
+      <li><b>Hold</b> Space, the mouse or the screen to latch onto the nearest lantern.</li>
+      <li><b>Let go</b> to fling yourself. Holding reels the rope in, so you can pump for speed.</li>
+      <li>Stay out of the lava, dodge the spiky mines, grab <span class="spark">✦</span> sparks for +5.</li>
+      <li class="legend"><i class="dot y"></i>lantern <i class="dot c"></i>moves <i class="dot p"></i>cracks after a moment</li>
+    </ul>
+    <p class="foot">An original game by <a href="https://github.com/suryasreenivasan" target="_blank" rel="noopener">suryasreenivasan</a><span class="keys"> · <kbd>P</kbd> pause · <kbd>M</kbd> mute</span></p>
+  </section>
+
+  <section id="screen-pause" class="screen" hidden>
+    <h2>Paused</h2>
+    <button id="btn-resume" class="big">Resume</button>
+    <button id="btn-quit" class="ghost">Quit to title</button>
+  </section>
+
+  <section id="screen-over" class="screen" hidden>
+    <h2 id="over-title">Fizzled out!</h2>
+    <div id="over-score" class="final">0</div>
+    <p id="over-detail"></p>
+    <p id="over-best"></p>
+    <div class="row">
+      <button id="btn-retry" class="big">Retry</button>
+      <button id="btn-share" class="ghost">Share score</button>
+    </div>
+    <p class="hint">Space / R to retry</p>
+  </section>
+
+  <div id="toast" role="status" hidden></div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
