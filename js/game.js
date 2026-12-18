@@ -11,6 +11,7 @@
 
   const params = new URLSearchParams(location.search);
   const DEMO_ONLY = params.has('demo'); // ?demo: bot plays, no UI (used to record the README GIF)
+  const RACE_FIRST = params.has('race'); // ?race (from the AI lab): Space or a tap starts a race
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem('tetherlight.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -40,13 +41,62 @@
   // One fixed physics step, then what happens after a crash.
   function step(dt) {
     Sim.step(W, dt, W.demo ? Sim.botWantsHold : playerWantsHold);
+    if (ghost && !ghost.W.dead) Sim.step(ghost.W, dt, ghost.want);
     if (!W.dead) return;
     if (W.demo && W.deadT > 1.2) newWorld(true);
     else if (!W.demo && W.deadT > 0.75 && state === 'play') gameOver();
   }
 
   function render(realDt) {
-    R.render(W, realDt, { showTarget: !W.demo || state === 'title', hints: !W.demo && state === 'play' });
+    R.render(W, realDt, { showTarget: !W.demo || state === 'title', hints: !W.demo && state === 'play', extra: ghost ? drawGhost : null });
+  }
+
+  // ---------------------------------------------------------------- race the AI
+  // The AI plays the same course as you (same seed) in its own world, drawn as a see-through ghost.
+  let racing = false;
+  let ghost = null; // { W, want, brain }
+
+  // The brain to race: the one the AI lab just handed over, else the one you saved there, else the pre-trained one.
+  function raceBrain() {
+    const ok = (d) => d && Array.isArray(d.genome) && d.genome.length === TetherBrain.SIZE;
+    for (const read of [() => JSON.parse(sessionStorage.getItem('tetherlight.ai.race')), () => JSON.parse(localStorage.getItem('tetherlight.ai.brain'))]) {
+      try { const d = read(); if (ok(d)) return d; } catch (e) { /* storage blocked */ }
+    }
+    return window.TetherChampion;
+  }
+
+  function newGhost() {
+    const brain = raceBrain();
+    const w = Sim.newWorld({ seed: W.seed, demo: true, fx: false, view: R.view });
+    return { W: w, want: TetherBrain.controller(Float32Array.from(brain.genome)), brain };
+  }
+
+  function drawGhost(ctx) {
+    const g = ghost.W, p = g.p;
+    if (g.dead) {
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = '#ffd9a0';
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`✕ AI ${meters(g.maxX)} m`, p.x, Math.min(p.y, 470) - 14);
+      ctx.globalAlpha = 1;
+      return;
+    }
+    R.drawGhost(p, g.rope, 0.6, '255,200,130');
+    ctx.fillStyle = 'rgba(255,217,160,0.85)';
+    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    // off the right edge of the screen? point at it
+    const edge = W.camX + R.viewW - 30;
+    if (p.x > edge) ctx.fillText(`AI ▸ ${meters(p.x) - meters(W.p.x)} m ahead`, edge - 40, Math.max(40, Math.min(p.y, 440)));
+    else ctx.fillText('AI', p.x, p.y - 14);
+  }
+
+  // When you crash first, play the AI's run out (headless) to see how far it would have got.
+  function finishGhost() {
+    const g = ghost.W, ref = TetherBrain.referee(g, 5000);
+    while (!g.dead && g.t < 400) { Sim.step(g, STEP, ghost.want); if (ref.over()) break; }
+    return { dist: meters(g.maxX), crashed: g.dead };
   }
 
   // ---------------------------------------------------------------- UI / game flow
@@ -54,6 +104,7 @@
     hud: $('#hud'), score: $('#hud-score'), sub: $('#hud-sub'),
     title: $('#screen-title'), pause: $('#screen-pause'), over: $('#screen-over'),
     titleBest: $('#title-best'), btnPause: $('#btn-pause'), btnMute: $('#btn-mute'),
+    hudAi: $('#hud-ai'), overRace: $('#over-race'),
     overTitle: $('#over-title'), overScore: $('#over-score'), overDetail: $('#over-detail'), overBest: $('#over-best'),
     toast: $('#toast'),
   };
@@ -66,16 +117,21 @@
 
   function toTitle() {
     state = 'title';
+    racing = false;
+    ghost = null;
     newWorld(true);
     ui.titleBest.textContent = store.get('best', 0);
     show(ui.title, true); show(ui.pause, false); show(ui.over, false); show(ui.hud, false); show(ui.btnPause, false);
   }
 
-  function startGame() {
+  function startGame(race = false) {
     Sound.unlock();
     Sound.click();
     state = 'play';
     newWorld(false);
+    racing = race;
+    ghost = race ? newGhost() : null;
+    show(ui.hudAi, race);
     input.needRelease = input.held;
     show(ui.title, false); show(ui.pause, false); show(ui.over, false); show(ui.hud, true); show(ui.btnPause, true);
   }
@@ -109,6 +165,13 @@
     ui.overDetail.textContent = `${lastRun.dist} m  ·  ✦ ${lastRun.gems} sparks`;
     ui.overBest.textContent = isBest ? (best > 0 ? `Beat your old best of ${best}` : 'First run — now beat it!') : `Best: ${best}`;
     ui.over.classList.toggle('is-best', isBest && best > 0);
+    show(ui.overRace, !!ghost);
+    if (ghost) {
+      const ai = finishGhost();
+      const you = lastRun.dist;
+      ui.overRace.textContent = `You ${you} m · AI ${ai.dist} m` + (ai.crashed ? '' : '+') + ' — ' +
+        (you > ai.dist ? 'you beat the AI!' : you === ai.dist ? 'a tie!' : 'the AI wins this one.');
+    }
     show(ui.over, true); show(ui.hud, false); show(ui.btnPause, false);
     overShownAt = performance.now();
     if (isBest && best > 0) setTimeout(() => Sound.best(), 250);
@@ -116,7 +179,7 @@
 
   function retry() {
     if (performance.now() - overShownAt < 450) return; // avoid instant accidental retries
-    startGame();
+    startGame(racing);
   }
 
   let toastTimer = 0;
@@ -182,7 +245,7 @@
     }
     if (HOLD_KEYS.has(e.code) || e.code === 'Enter' || e.code === 'KeyR') e.preventDefault();
     if (e.repeat) return;
-    if (state === 'title' && (e.code === 'Space' || e.code === 'Enter')) { startGame(); input.keys.add(e.code); updHeld(); input.needRelease = true; return; }
+    if (state === 'title' && (e.code === 'Space' || e.code === 'Enter')) { startGame(RACE_FIRST); input.keys.add(e.code); updHeld(); input.needRelease = true; return; }
     if (state === 'over' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyR')) { retry(); input.keys.add(e.code); updHeld(); input.needRelease = true; return; }
     if (state === 'paused' && (e.code === 'Space' || e.code === 'Enter')) { resumeGame(); return; }
     if (HOLD_KEYS.has(e.code)) { Sound.unlock(); input.keys.add(e.code); updHeld(); }
@@ -194,8 +257,9 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); pauseGame(); } });
   window.addEventListener('resize', () => R.resize());
 
-  $('#btn-play').addEventListener('click', startGame);
-  ui.title.addEventListener('click', (e) => { if (!e.target.closest('a,button')) startGame(); });
+  $('#btn-play').addEventListener('click', () => startGame(false));
+  $('#btn-race').addEventListener('click', () => startGame(true));
+  ui.title.addEventListener('click', (e) => { if (!e.target.closest('a,button')) startGame(RACE_FIRST); });
   $('#btn-resume').addEventListener('click', resumeGame);
   $('#btn-quit').addEventListener('click', () => { Sound.click(); toTitle(); });
   $('#btn-retry').addEventListener('click', retry);
@@ -232,6 +296,10 @@
       if (s !== shownScore) { shownScore = s; ui.score.textContent = s; }
       const sub = `${meters(W.maxX)} m · ✦ ${W.gemCount}`;
       if (sub !== shownSub) { shownSub = sub; ui.sub.textContent = sub; }
+      if (ghost) {
+        const ai = `AI ${meters(ghost.W.maxX)} m` + (ghost.W.dead ? ' ✕' : '');
+        if (ui.hudAi.textContent !== ai) ui.hudAi.textContent = ai;
+      }
     }
   }
 

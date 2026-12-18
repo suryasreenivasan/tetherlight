@@ -22,6 +22,7 @@
   <div id="hud" hidden>
     <div id="hud-score">0</div>
     <div id="hud-sub">0 m · ✦ 0</div>
+    <div id="hud-ai" hidden></div>
   </div>
 
   <div id="corner">
@@ -35,6 +36,10 @@
     <h1 class="logo">TETHER<span>LIGHT</span></h1>
     <p class="tag">Hold to latch. Let go to fly.</p>
     <button id="btn-play" class="big">Play</button>
+    <div class="row ai-row">
+      <button id="btn-race" class="ghost">Race the AI</button>
+      <a class="ai-link" href="ai.html">Watch an AI learn to play →</a>
+    </div>
     <p class="best">Best score: <b id="title-best">0</b></p>
     <ul class="how">
       <li><b>Hold</b> Space, the mouse or the screen to latch onto the nearest lantern.</li>
@@ -56,6 +61,7 @@
     <div id="over-score" class="final">0</div>
     <p id="over-detail"></p>
     <p id="over-best"></p>
+    <p id="over-race" hidden></p>
     <div class="row">
       <button id="btn-retry" class="big">Retry</button>
       <button id="btn-share" class="ghost">Share score</button>
@@ -68,6 +74,8 @@
   <script src="js/audio.js"></script>
   <script src="js/sim.js"></script>
   <script src="js/draw.js"></script>
+  <script src="js/ai/brain.js"></script>
+  <script src="js/ai/champion.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

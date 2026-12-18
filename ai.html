@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tetherlight · AI lab</title>
+  <meta name="description" content="Watch 100 tiny neural networks learn to play Tetherlight by evolution, right in your browser. Then race the winner.">
+  <meta name="theme-color" content="#120a24">
+  <meta property="og:title" content="Tetherlight AI lab">
+  <meta property="og:description" content="100 tiny brains learn a one-button swing game by evolution. Then race the winner.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://suryasreenivasan.github.io/tetherlight/assets/ai-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="ai.css">
+</head>
+<body class="lab">
+  <canvas id="game" aria-label="Sparks controlled by the AI playing Tetherlight"></canvas>
+
+  <div id="lab-hud" aria-live="off">
+    <div id="hud-title">Generation 1</div>
+    <div id="hud-line">Getting ready…</div>
+  </div>
+  <div id="replay-bar" hidden>
+    <span id="replay-text"></span>
+    <button id="btn-again" class="chip">↻ Again</button>
+    <button id="btn-back" class="chip">Back to training</button>
+  </div>
+
+  <aside id="panel">
+    <header class="head">
+      <a class="back" href="./">← Play Tetherlight</a>
+      <h1 class="logo small">AI <span>LAB</span></h1>
+      <p class="intro">100 tiny brains learn to play by evolution. Each one sees 14 numbers about the game (not pixels) and presses the same single button you do. After every generation, the best few become parents of the next one.</p>
+    </header>
+
+    <div class="controls">
+      <button id="btn-train" class="chip primary" aria-pressed="false">▶ Train</button>
+      <button id="btn-reset" class="chip">↺ Start over</button>
+      <div class="seg" role="group" aria-label="Playback speed">
+        <button data-speed="1">1×</button><button data-speed="4">4×</button><button data-speed="16">16×</button>
+      </div>
+    </div>
+
+    <section class="tiles" aria-label="Progress">
+      <div class="tile"><span class="label">Generations</span><b id="st-gen">0</b></div>
+      <div class="tile"><span class="label">Best brain, average</span><b id="st-dist">–</b></div>
+      <div class="tile"><span class="label">Reaches 2 km</span><b id="st-clear">–</b></div>
+    </section>
+
+    <figure class="chart-card">
+      <figcaption>
+        <h2>Distance per generation</h2>
+        <p>Average of the runs, in metres. The test courses are 20 courses the AI never trains on.</p>
+      </figcaption>
+      <div class="chart-wrap">
+        <canvas id="chart" role="img" aria-label="Line chart of distance per generation"></canvas>
+        <div id="chart-tip" role="status" hidden></div>
+      </div>
+      <ul class="legend">
+        <li><i class="key k1"></i>Best brain so far, on the test courses</li>
+        <li><i class="key k2"></i>Best brain of each generation</li>
+        <li><i class="key k3"></i>Average of all 100</li>
+        <li><i class="key ref"></i>Hand-written autopilot, on the test courses</li>
+      </ul>
+      <details class="table-view">
+        <summary>Show as a table</summary>
+        <div class="table-scroll"><table id="chart-table"><thead><tr><th>Gen</th><th>Best so far (test)</th><th>Gen best</th><th>Average</th></tr></thead><tbody></tbody></table></div>
+      </details>
+    </figure>
+
+    <section class="card">
+      <h2>Best brain <small id="champ-note">none yet</small></h2>
+      <div class="row">
+        <button id="btn-replay" class="chip" disabled>▶ Replay best run</button>
+        <a id="btn-race" class="chip" href="index.html?race">⚑ Race it</a>
+      </div>
+      <div class="row">
+        <button id="btn-save" class="chip" disabled>Save</button>
+        <button id="btn-load" class="chip" disabled>Load saved</button>
+        <button id="btn-pretrained" class="chip">Load pre-trained</button>
+      </div>
+      <p class="fine" id="save-note"></p>
+    </section>
+
+    <section class="card">
+      <h2>Inside the leader's head</h2>
+      <canvas id="brain" role="img" aria-label="The leading brain's 14 inputs, 12 neurons and its hold or let-go decision, updating live"></canvas>
+      <p class="fine">Left: what it sees. Middle: its 12 neurons. Right: hold or let go. Lines show the connection weights (cyan adds, pink subtracts).</p>
+    </section>
+
+    <details class="card how">
+      <summary><h2>How it works</h2></summary>
+      <ol>
+        <li><b>The game runs headless.</b> The same physics code as the real game runs in a Web Worker with no drawing, thousands of times faster than real time.</li>
+        <li><b>Each brain is a tiny neural network:</b> 14 inputs → 12 neurons → 1 output, 193 numbers in all. If the output is above zero it holds the button. Like a person at 60 fps it decides every other physics step.</li>
+        <li><b>Fitness is the game's own score</b> (metres + 5 per spark), averaged over 3 new courses every generation, so brains can't just memorise one course.</li>
+        <li><b>Evolution:</b> the 4 best brains survive unchanged. Every other child picks parents by tournament (best of 3), takes each neuron whole from one parent or the other (crossover), then gets small random nudges to its weights (mutation).</li>
+        <li><b>Honest scoring:</b> each generation's winner also plays 20 fixed test courses it never trains on. That number is what the chart and the hand-written autopilot are compared on.</li>
+      </ol>
+    </details>
+  </aside>
+
+  <div id="toast" role="status" hidden></div>
+
+  <script src="js/sim.js"></script>
+  <script src="js/draw.js"></script>
+  <script src="js/ai/brain.js"></script>
+  <script src="js/ai/champion.js"></script>
+  <script src="js/ai/lab.js"></script>
+</body>
+</html>

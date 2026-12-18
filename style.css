@@ -212,5 +212,12 @@ kbd {
   .foot { display: none; }
 }
 
+/* race the AI */
+.ai-row { margin-top: 2px; }
+.ai-row .ghost { padding: 9px 20px; font-size: clamp(15px, 2.6vmin, 17px); }
+.ai-link { color: #7ff4ff; font-size: 15px; font-weight: 700; }
+#hud-ai { margin-top: 4px; font-size: clamp(13px, 2.4vmin, 16px); color: #ffd9a0; font-variant-numeric: tabular-nums; }
+#over-race { margin: 0 0 8px; font-size: 17px; font-weight: 700; color: #ffd9a0; }
+
 /* ?demo: only the canvas, for recording */
 body.demo #hud, body.demo #corner, body.demo .screen { display: none !important; }

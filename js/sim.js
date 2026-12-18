@@ -123,10 +123,15 @@
       W.genX = x;
       W.lastY = a.by;
     }
+    // Forget what the camera has left behind. Most steps nothing needs removing, so check first:
+    // copying the arrays every step was the slowest part of headless training.
     const cut = W.camX - 250;
-    W.anchors = W.anchors.filter((a) => a.x > cut || (W.rope && W.rope.a === a));
-    W.gems = W.gems.filter((g) => g.x > cut && !g.taken);
-    W.mines = W.mines.filter((m) => m.x > cut);
+    const keepA = (a) => a.x > cut || (W.rope && W.rope.a === a);
+    const keepG = (g) => g.x > cut && !g.taken;
+    const keepM = (m) => m.x > cut;
+    if (!W.anchors.every(keepA)) W.anchors = W.anchors.filter(keepA);
+    if (!W.gems.every(keepG)) W.gems = W.gems.filter(keepG);
+    if (!W.mines.every(keepM)) W.mines = W.mines.filter(keepM);
   }
 
   // The lantern a press would latch onto right now (or null).

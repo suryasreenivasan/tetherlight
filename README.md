@@ -34,6 +34,38 @@ The course is generated as you go and gets harder with distance: lanterns spread
 - Title screen with an **autopilot bot** playing in the background (a simple hand-written policy, a nod to my [Mario RL agent](https://github.com/suryasreenivasan/mario-dqn)). It averages around 850 m.
 - Pause (also automatic when you switch tabs), game over screen, new-best celebration and a slow-motion first jump to teach the controls.
 
+## AI mode: I built a game, then taught an AI to beat it
+
+![The AI lab: 100 brains learning to play, with the fitness chart climbing](assets/ai-lab.gif)
+
+**▶ Watch it learn:** https://suryasreenivasan.github.io/tetherlight/ai.html
+
+The **AI lab** (`ai.html`) trains an AI to play Tetherlight live in your browser. You don't need a server, a GPU or any libraries.
+
+- **The brain** is a tiny neural network with 14 inputs, 12 hidden neurons and 1 output (193 weights). It doesn't see pixels. It gets 14 numbers about the game: its speed, its height above the lava, whether it's on a rope, where the next lantern is, how close the nearest mine is, and so on. The output is the game's one button: hold or let go.
+- **It learns by neuroevolution**, not backprop. Each generation, 100 brains play the same 3 random courses, and each brain's fitness is its game score. The best 4 survive unchanged. The rest of the next generation are children of good parents, mixed neuron by neuron and slightly mutated. Training runs in a Web Worker, so the page stays smooth, and a generation takes about 1 to 3 seconds.
+- **A run counts as cleared at 2 km.** The game itself never ends, so 2 km is the AI's "level". The course is at full difficulty from about 1.4 km on.
+- **It's tested fairly.** Every generation, the best brain plays 20 test courses it never trains on. The chart shows those numbers next to my hand-written autopilot.
+- The game runs **headless**. The physics (`js/sim.js`) has no DOM, so the worker can play thousands of games without drawing them. The simulation is deterministic: a seed always rebuilds the same course, so the lab can replay any brain's run exactly.
+
+**How far does it get?** Honest numbers on 500 brand-new courses:
+
+| Player | Clears 2 km | Average distance |
+| --- | --- | --- |
+| Pre-trained AI brain (generation 38) | **416 / 500 (83%)** | 1,900 m |
+| My hand-written autopilot | 25 / 500 (5%) | 931 m |
+
+A fresh run usually passes the autopilot within about 10 generations and gets to around 1,800 to 1,900 m on the test courses after 40 to 60 generations. When it does crash, it's almost always a low moving mine. Results vary from run to run because evolution is random.
+
+In the lab you can:
+- watch each generation play, with all 100 brains drawn together and a camera that follows the leader
+- watch the chart climb
+- replay the best run so far
+- see a live view of the leader's brain (inputs, hidden neurons and connection weights)
+- save the best brain to `localStorage`, load it later, or load the pre-trained one
+
+**Race the AI's ghost:** press **Race the AI** on the title screen (or **Race it** in the lab). The AI plays the same course as you as a see-through amber ghost. When you crash, it finishes its run, and the game over screen tells you who went further.
+
 ## Run it locally
 
 Any static file server works. From this folder:
@@ -42,7 +74,7 @@ Any static file server works. From this folder:
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000. Opening `index.html` straight from disk mostly works too, but some browsers block `localStorage` on `file://` pages.
+Then open http://localhost:8000 (the AI lab is http://localhost:8000/ai.html). Opening `index.html` straight from disk mostly works too, but some browsers block `localStorage` on `file://` pages, and the AI lab needs a server to train (on `file://` it can only show the pre-trained brain).
 
 Handy extras:
 - `?demo` hides the UI and lets the bot play (that's how the GIF above was recorded).
@@ -70,7 +102,13 @@ js/sim.js       the world: course generation and rope physics (no DOM, also runs
 js/draw.js      all the drawing: sky, lanterns, lava, glow sprites
 js/game.js      game loop, input, UI flow
 js/audio.js     Web Audio sound effects
-assets/         icon, social preview image, README GIF
+ai.html         the AI lab page (ai.css styles it)
+js/ai/brain.js      the AI's senses and neural network, plus the referee that ends a run
+js/ai/evolution.js  the genetic algorithm (selection, crossover, mutation, test courses)
+js/ai/worker.js     runs training in a Web Worker
+js/ai/lab.js        the lab page: live view, chart, replay, save/load
+js/ai/champion.js   the pre-trained brain (193 numbers)
+assets/         icon, social preview images, README GIFs
 ```
 
 ## License
