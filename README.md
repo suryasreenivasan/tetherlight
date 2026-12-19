@@ -8,7 +8,7 @@
 
 ![Tetherlight gameplay](assets/gameplay.gif)
 
-**▶ Play it:** https://suryasreenivasan.github.io/tetherlight/ *(live once GitHub Pages is turned on, see below)*
+**▶ Play it:** https://suryasreenivasan.github.io/tetherlight/
 
 ## How to play
 
