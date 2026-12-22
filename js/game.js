@@ -7,11 +7,12 @@
   const canvas = $('#game');
   const Sim = window.TetherSim;          // world + physics (js/sim.js)
   const R = window.TetherDraw(canvas);   // all the drawing (js/draw.js)
-  const { STEP, GEM_POINTS, meters } = Sim;
+  const { STEP, meters } = Sim;
 
   const params = new URLSearchParams(location.search);
   const DEMO_ONLY = params.has('demo'); // ?demo: bot plays, no UI (used to record the README GIF)
-  const RACE_FIRST = params.has('race'); // ?race (from the AI lab): Space or a tap starts a race
+  // ?race (from the AI lab) and ?daily (shared scores): Space or a tap starts that mode
+  const FIRST_MODE = params.has('race') ? 'race' : params.has('daily') ? 'daily' : 'solo';
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem('tetherlight.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -32,11 +33,45 @@
   let W = null;        // current world
   let state = 'title'; // title | play | paused | over
 
-  function newWorld(demo) {
-    W = Sim.newWorld({ demo, view: R.view, sound: demo ? null : (name, arg) => Sound[name](arg) });
+  function newWorld(demo, seed) {
+    W = Sim.newWorld({ demo, seed, solo: !demo && mode !== 'race', view: R.view, sound: demo ? null : (name, arg) => Sound[name](arg) });
   }
 
-  const playerWantsHold = () => input.held && !input.needRelease;
+  let wasHeld = false, miss = 0; // miss: fading "nothing in reach" rope, 1..0
+  function playerWantsHold() {
+    const want = input.held && !input.needRelease;
+    if (want && !wasHeld && !W.rope && !Sim.findTarget(W)) { miss = 1; Sound.miss(); }
+    wasHeld = want;
+    return want;
+  }
+
+  // ---------------------------------------------------------------- coaching
+  // Until you've made 3 good flings (ever), time slows down at the moments that matter and the game
+  // says what to do. Only the clock changes, never the physics.
+  let lessons = store.get('lessons', store.get('runs', 0) > 3 ? 3 : 0);
+  let hint = null, coachRope = false, coachUp = false;
+  const TOUCH = matchMedia('(pointer: coarse)').matches;
+
+  function coach() {
+    hint = null;
+    if (W.demo || W.dead || lessons >= 3) return;
+    const p = W.p, a = W.rope && W.rope.a;
+    if (coachRope && !a && coachUp) {
+      store.set('lessons', ++lessons);
+      if (lessons === 3) { W.banner = { text: 'You got it!', sub: 'now see how far you can go', t: 2, dur: 2 }; W.slow = 0.8; return; }
+    }
+    coachRope = !!a;
+    if (a) {
+      coachUp = p.vx > 0 && p.vy < 0 && p.x > a.x + W.rope.len * 0.3;
+      hint = coachUp ? { text: 'LET GO!', big: true } : { text: 'keep holding...' };
+      W.slow = coachUp ? 0.16 : 0.75;
+    } else if (Sim.findTarget(W) && p.vy > -260) {
+      hint = { text: TOUCH ? 'HOLD the screen!' : 'HOLD Space or mouse!', big: true };
+      W.slow = W.firstLatch ? 0.3 : 0.12;
+    } else {
+      W.slow = 0.75;
+    }
+  }
 
   // One fixed physics step, then what happens after a crash.
   function step(dt) {
@@ -44,16 +79,16 @@
     if (ghost && !ghost.W.dead) Sim.step(ghost.W, dt, ghost.want);
     if (!W.dead) return;
     if (W.demo && W.deadT > 1.2) newWorld(true);
-    else if (!W.demo && W.deadT > 0.75 && state === 'play') gameOver();
+    else if (!W.demo && W.deadT > 0.55 && state === 'play') gameOver();
   }
 
   function render(realDt) {
-    R.render(W, realDt, { showTarget: !W.demo || state === 'title', hints: !W.demo && state === 'play', extra: ghost ? drawGhost : null });
+    R.render(W, realDt, { showTarget: !W.demo || state === 'title', hint: state === 'play' ? hint : null, miss, bestX: bestLine.x, bestLabel: bestLine.label, extra: ghost ? drawGhost : null });
   }
 
   // ---------------------------------------------------------------- race the AI
   // The AI plays the same course as you (same seed) in its own world, drawn as a see-through ghost.
-  let racing = false;
+  let mode = 'solo'; // solo | daily | race
   let ghost = null; // { W, want, brain }
 
   // The brain to race: the one the AI lab just handed over, else the one you saved there, else the pre-trained one.
@@ -106,32 +141,117 @@
     titleBest: $('#title-best'), btnPause: $('#btn-pause'), btnMute: $('#btn-mute'),
     hudAi: $('#hud-ai'), overRace: $('#over-race'),
     overTitle: $('#over-title'), overScore: $('#over-score'), overDetail: $('#over-detail'), overBest: $('#over-best'),
-    toast: $('#toast'),
+    toast: $('#toast'), overGoals: $('#over-goals'), titleGoals: $('#title-goals'), skins: $('#skins'), how: $('#how'),
+    dailyBest: $('#daily-best'), hudMode: $('#hud-mode'),
   };
   let lastRun = { score: 0, dist: 0, gems: 0 };
   let overShownAt = 0;
 
-  const score = () => meters(W.maxX) + W.gemCount * GEM_POINTS;
+  const score = () => Sim.score(W);
+
+  // ---------------------------------------------------------------- daily course
+  // The date is the seed, so everyone playing on the same day gets the same course.
+  function today() {
+    const d = new Date(), two = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  }
+  const dailySeed = (day) => Math.imul(Number(day.replace(/-/g, '')), 2654435761) >>> 0;
+  function dailySave() {
+    const d = store.get('daily', null);
+    return d && d.day === today() ? d : { day: today(), best: 0, dist: 0, tries: 0 };
+  }
+  let runDay = ''; // the day the current daily run started on
+
+  // ---------------------------------------------------------------- goals and spark colours
+  const GOALS = window.TetherGoals;
+  const done = new Set(store.get('goals', []));
+  let skinId = store.get('skin', '');
+
+  function applySkin() {
+    const g = GOALS.find((x) => x.id === skinId && done.has(x.id));
+    R.setSkin(g ? g.rgb : ['170,240,255']);
+  }
+
+  // Marks newly reached goals as done and returns them.
+  function checkGoals(run) {
+    const save = { days: store.get('days', 0) };
+    const fresh = GOALS.filter((g) => !done.has(g.id) && g.value(run, save) >= g.need);
+    for (const g of fresh) done.add(g.id);
+    if (fresh.length) {
+      store.set('goals', [...done]);
+      skinId = fresh[fresh.length - 1].id; // wear the new colour straight away
+      store.set('skin', skinId);
+      applySkin();
+    }
+    return fresh;
+  }
+
+  function goalList(el, fresh, run, n) {
+    el.textContent = '';
+    const add = (cls, text) => { const li = document.createElement('li'); li.className = cls; li.textContent = text; el.appendChild(li); };
+    for (const g of fresh) add('got', `✓ ${g.text}: ${g.skin} spark unlocked!`);
+    const save = { days: store.get('days', 0) };
+    for (const g of GOALS.filter((x) => !done.has(x.id)).slice(0, Math.max(1, n - fresh.length))) {
+      const v = run ? g.value(run, save) : 0;
+      add('', g.text + (run && g.need > 1 ? ` (${v}/${g.need})` : ''));
+    }
+    if (!el.children.length) add('got', '✓ Every goal done. You are a Tetherlight master!');
+  }
+
+  function drawSkins() {
+    ui.skins.textContent = '';
+    for (const g of [{ id: '', skin: 'Classic', rgb: ['170,240,255'], text: '' }, ...GOALS]) {
+      const open = !g.id || done.has(g.id);
+      const b = document.createElement('button');
+      const cols = g.rgb.map((c) => `rgb(${c})`);
+      b.className = 'skin' + (open ? '' : ' locked') + (g.id === skinId ? ' on' : '');
+      b.style.background = open ? (cols.length > 1 ? `linear-gradient(135deg, ${cols.join(', ')})` : cols[0]) : '';
+      b.title = open ? `${g.skin} spark` : `Locked: ${g.text}`;
+      b.setAttribute('aria-label', b.title);
+      b.addEventListener('click', () => {
+        if (!open) { toast(b.title); return; }
+        skinId = g.id;
+        store.set('skin', skinId);
+        applySkin();
+        drawSkins();
+        Sound.unlock(); Sound.click();
+      });
+      ui.skins.appendChild(b);
+    }
+  }
+
+  let bestLine = { x: 0, label: '' };
 
   function show(el, on) { el.hidden = !on; }
 
   function toTitle() {
     state = 'title';
-    racing = false;
+    mode = 'solo';
     ghost = null;
+    bestLine = { x: 0, label: '' };
     newWorld(true);
     ui.titleBest.textContent = store.get('best', 0);
+    const d = dailySave(), played = store.get('runs', 0) > 0;
+    ui.dailyBest.textContent = d.best ? ` · ${d.best}` : '';
+    show(ui.how, !played); show($('#progress'), played); // the rules first, your goals once you've played
+    if (played) { goalList(ui.titleGoals, [], null, 3); drawSkins(); }
     show(ui.title, true); show(ui.pause, false); show(ui.over, false); show(ui.hud, false); show(ui.btnPause, false);
   }
 
-  function startGame(race = false) {
+  function startGame(m = 'solo') {
     Sound.unlock();
     Sound.click();
     state = 'play';
-    newWorld(false);
-    racing = race;
-    ghost = race ? newGhost() : null;
-    show(ui.hudAi, race);
+    mode = m;
+    runDay = today();
+    newWorld(false, m === 'daily' ? dailySeed(runDay) : undefined);
+    ghost = m === 'race' ? newGhost() : null;
+    const bd = m === 'daily' ? dailySave().dist : m === 'solo' ? store.get('bestDist', 0) : 0;
+    bestLine = bd > 20 ? { x: Sim.START_X + bd * 10, label: m === 'daily' ? `today's best ${bd} m` : `your best ${bd} m` } : { x: 0, label: '' };
+    wasHeld = false; miss = 0; hint = null; coachRope = false;
+    show(ui.hudAi, m === 'race');
+    show(ui.hudMode, m === 'daily');
+    ui.hudMode.textContent = 'Daily course';
     input.needRelease = input.held;
     show(ui.title, false); show(ui.pause, false); show(ui.over, false); show(ui.hud, true); show(ui.btnPause, true);
   }
@@ -153,33 +273,51 @@
   function gameOver() {
     state = 'over';
     const s = score();
-    lastRun = { score: s, dist: meters(W.maxX), gems: W.gemCount };
-    const best = store.get('best', 0);
-    const isBest = s > best;
+    lastRun = { score: s, dist: meters(W.maxX), gems: W.gemCount, mode, day: runDay };
+    let best = store.get('best', 0);
+    let isBest = s > best;
     if (isBest) store.set('best', s);
+    if (mode === 'solo') store.set('bestDist', Math.max(lastRun.dist, store.get('bestDist', 0)));
+    let tries = 0;
+    if (mode === 'daily') { // the daily has its own best, for today only
+      const old = store.get('daily', null);
+      const d = old && old.day === runDay ? old : { day: runDay, best: 0, dist: 0, tries: 0 };
+      if (!d.tries) store.set('days', store.get('days', 0) + 1);
+      best = d.best;
+      isBest = s > best;
+      tries = d.tries + 1;
+      store.set('daily', { day: runDay, best: Math.max(best, s), dist: Math.max(d.dist, lastRun.dist), tries });
+    }
     store.set('runs', store.get('runs', 0) + 1);
     const titles = { lava: ['Toasted!', 'Into the lava!', 'Sizzle.'], mine: ['Zapped!', 'Spiked!', 'Ouch, a mine!'] };
     const list = titles[W.cause] || ['Fizzled out!'];
     ui.overTitle.textContent = isBest && best > 0 ? 'New best!' : list[Math.floor(Math.random() * list.length)];
     ui.overScore.textContent = s;
-    ui.overDetail.textContent = `${lastRun.dist} m  ·  ✦ ${lastRun.gems} sparks`;
-    ui.overBest.textContent = isBest ? (best > 0 ? `Beat your old best of ${best}` : 'First run — now beat it!') : `Best: ${best}`;
+    ui.overDetail.textContent = `${lastRun.dist} m  ·  ✦ ${lastRun.gems} sparks` + (W.bonus ? `  ·  +${W.bonus} style` : '');
+    ui.overBest.textContent = mode === 'daily'
+      ? `Daily course, try ${tries} · ` + (isBest ? (best > 0 ? `beat today's best of ${best}` : 'now beat it!') : `today's best: ${best}`)
+      : isBest ? (best > 0 ? `Beat your old best of ${best}` : 'First run. Now beat it!') : `Best: ${best} (${best - s} to go)`;
     ui.over.classList.toggle('is-best', isBest && best > 0);
     show(ui.overRace, !!ghost);
+    let beatAi = false;
     if (ghost) {
       const ai = finishGhost();
       const you = lastRun.dist;
+      beatAi = you > ai.dist;
       ui.overRace.textContent = `You ${you} m · AI ${ai.dist} m` + (ai.crashed ? '' : '+') + ' — ' +
         (you > ai.dist ? 'you beat the AI!' : you === ai.dist ? 'a tie!' : 'the AI wins this one.');
     }
+    const run = { dist: lastRun.dist, gems: W.gemCount, close: W.closeCalls, arcs: W.arcs, rings: W.ringCount, mode, beatAi };
+    const fresh = checkGoals(run);
+    goalList(ui.overGoals, fresh, run, 2);
     show(ui.over, true); show(ui.hud, false); show(ui.btnPause, false);
     overShownAt = performance.now();
-    if (isBest && best > 0) setTimeout(() => Sound.best(), 250);
+    if ((isBest && best > 0) || fresh.length) setTimeout(() => Sound.best(), 250);
   }
 
   function retry() {
     if (performance.now() - overShownAt < 450) return; // avoid instant accidental retries
-    startGame(racing);
+    startGame(mode);
   }
 
   let toastTimer = 0;
@@ -192,8 +330,11 @@
 
   async function shareScore() {
     Sound.click();
-    const url = location.origin + location.pathname;
-    const text = `I scored ${lastRun.score} in Tetherlight ✦ (${lastRun.dist} m, ${lastRun.gems} sparks). Can you beat me?`;
+    const daily = lastRun.mode === 'daily';
+    const url = location.origin + location.pathname + (daily ? '?daily' : '');
+    const text = daily
+      ? `Tetherlight daily ${lastRun.day}: ${lastRun.score} ✦ (${lastRun.dist} m). Same course for everyone today. Can you beat me?`
+      : `I scored ${lastRun.score} in Tetherlight ✦ (${lastRun.dist} m, ${lastRun.gems} sparks). Can you beat me?`;
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
       try { await navigator.share({ title: 'Tetherlight', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
     }
@@ -245,7 +386,7 @@
     }
     if (HOLD_KEYS.has(e.code) || e.code === 'Enter' || e.code === 'KeyR') e.preventDefault();
     if (e.repeat) return;
-    if (state === 'title' && (e.code === 'Space' || e.code === 'Enter')) { startGame(RACE_FIRST); input.keys.add(e.code); updHeld(); input.needRelease = true; return; }
+    if (state === 'title' && (e.code === 'Space' || e.code === 'Enter')) { startGame(FIRST_MODE); input.keys.add(e.code); updHeld(); input.needRelease = true; return; }
     if (state === 'over' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyR')) { retry(); input.keys.add(e.code); updHeld(); input.needRelease = true; return; }
     if (state === 'paused' && (e.code === 'Space' || e.code === 'Enter')) { resumeGame(); return; }
     if (HOLD_KEYS.has(e.code)) { Sound.unlock(); input.keys.add(e.code); updHeld(); }
@@ -257,9 +398,11 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); pauseGame(); } });
   window.addEventListener('resize', () => R.resize());
 
-  $('#btn-play').addEventListener('click', () => startGame(false));
-  $('#btn-race').addEventListener('click', () => startGame(true));
-  ui.title.addEventListener('click', (e) => { if (!e.target.closest('a,button')) startGame(RACE_FIRST); });
+  $('#btn-play').addEventListener('click', () => startGame('solo'));
+  $('#btn-daily').addEventListener('click', () => startGame('daily'));
+  $('#btn-race').addEventListener('click', () => startGame('race'));
+  $('#btn-menu').addEventListener('click', () => { Sound.click(); toTitle(); });
+  ui.title.addEventListener('click', (e) => { if (!e.target.closest('a,button,.panel')) startGame(FIRST_MODE); });
   $('#btn-resume').addEventListener('click', resumeGame);
   $('#btn-quit').addEventListener('click', () => { Sound.click(); toTitle(); });
   $('#btn-retry').addEventListener('click', retry);
@@ -278,8 +421,10 @@
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
 
+    if (miss > 0) miss = Math.max(0, miss - dt * 3);
     if (state === 'play' || state === 'title' || (state === 'over' && W.dead)) {
       if (!W.demo && !W.dead && W.firstLatch) W.slow = Math.min(1, W.slow + dt * 1.5);
+      if (state === 'play') coach();
       if (W.dead) W.slow = Math.min(1, W.slow + dt * 0.8);
       if (W.releaseHintT > 0) W.releaseHintT -= dt;
       acc += dt * W.slow;
@@ -305,6 +450,7 @@
 
   R.resize();
   applyMute();
+  applySkin();
   if (DEMO_ONLY) {
     document.body.classList.add('demo');
     state = 'title';

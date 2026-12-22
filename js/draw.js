@@ -3,7 +3,7 @@
 'use strict';
 
 window.TetherDraw = function (canvas) {
-  const { WORLD_H, FLOOR_Y, clamp, findTarget } = window.TetherSim;
+  const { WORLD_H, FLOOR_Y, START_X, ZONES, VENT_TOP, VENT_HALF, RING_R, clamp, lerp, findTarget } = window.TetherSim;
   const ctx = canvas.getContext('2d');
   const rand = (a, b) => a + (b - a) * Math.random(); // only for looks (shake, jitter)
 
@@ -15,6 +15,7 @@ window.TetherDraw = function (canvas) {
     gem: '120,255,180',
     mine: '255,70,90',
     lava: '255,100,60',
+    ring: '190,150,255',
   };
 
   // ---------------------------------------------------------------- canvas sizing
@@ -43,16 +44,38 @@ window.TetherDraw = function (canvas) {
     view.w = viewW;
     view.top = defTop;
 
-    skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
-    skyGrad.addColorStop(0, '#07061a');
-    skyGrad.addColorStop(0.55, '#1c0f3d');
-    skyGrad.addColorStop(0.85, '#4a1747');
-    skyGrad.addColorStop(1, '#6e1e36');
+    skyKey = -1; // rebuilt on the next frame
 
     const r = Math.max(viewW, viewH);
     vignette = ctx.createRadialGradient(viewW / 2, viewH / 2, r * 0.35, viewW / 2, viewH / 2, r * 0.8);
     vignette.addColorStop(0, 'rgba(0,0,0,0)');
     vignette.addColorStop(1, 'rgba(0,0,0,0.45)');
+  }
+
+  // ---------------------------------------------------------------- scenery
+  // One palette per zone in TetherSim.ZONES: 4 sky colours (top to horizon) and 3 hill layers.
+  const PALETTES = [
+    ['07061a', '1c0f3d', '4a1747', '6e1e36', '2a1650', '200f3f', '170a2e'],
+    ['04121c', '0b2f3d', '2b4a4a', '7a4a30', '12404a', '0d2f38', '082028'],
+    ['0a0524', '2a1466', '5b2a8c', 'a1467e', '3b2080', '2a1660', '1b0e42'],
+    ['020f14', '063a3a', '0f6b56', '3f5a5a', '0b4a48', '083636', '052424'],
+    ['020208', '0a0a18', '26101c', '5a1420', '1a1220', '120c18', '0a0710'],
+  ].map((p) => p.map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16))));
+  let skyKey = -1, pal = [], zonePos = 0;
+
+  // Blend into each zone's colours over its first 60 metres.
+  function updateSky(W) {
+    const m = (W.camX + viewW * 0.32 - START_X) / 10;
+    let z = 0;
+    while (z + 1 < ZONES.length && m >= ZONES[z + 1].m) z++;
+    zonePos = z === 0 ? 0 : z - 1 + clamp((m - ZONES[z].m) / 60, 0, 1);
+    const key = Math.round(zonePos * 40);
+    if (key === skyKey) return;
+    skyKey = key;
+    const a = PALETTES[Math.floor(zonePos)], b = PALETTES[Math.min(PALETTES.length - 1, Math.floor(zonePos) + 1)], k = zonePos % 1;
+    pal = a.map((c, i) => `rgb(${c.map((v, j) => Math.round(lerp(v, b[i][j], k))).join()})`);
+    skyGrad = ctx.createLinearGradient(0, 0, 0, viewH);
+    [0, 0.55, 0.85, 1].forEach((stop, i) => skyGrad.addColorStop(stop, pal[i]));
   }
 
   // Pre-rendered glow sprites (much faster than shadowBlur on phones).
@@ -71,6 +94,14 @@ window.TetherDraw = function (canvas) {
   const GLOW = {};
   for (const k in COL) GLOW[k] = makeGlow(COL[k]);
   GLOW.white = makeGlow('255,255,255');
+
+  // The player's look, picked on the title screen: a list of glow colours (more than one: it cycles).
+  let skin = [GLOW.player], skinLine = '216,251,255';
+  function setSkin(rgbs) {
+    skin = rgbs.map((c) => makeGlow(c));
+    skinLine = rgbs[0].split(',').map((v) => Math.round(+v * 0.4 + 153)).join();
+  }
+  const skinGlow = (W, i = 0) => skin[Math.floor(W.t * 5 + i * 0.3) % skin.length];
 
   function glow(spr, x, y, r, a = 1) {
     ctx.globalAlpha = a;
@@ -102,6 +133,7 @@ window.TetherDraw = function (canvas) {
   }
 
   function drawBackground(W) {
+    updateSky(W);
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, viewW, viewH);
 
@@ -117,6 +149,22 @@ window.TetherDraw = function (canvas) {
     }
     ctx.globalAlpha = 1;
 
+    // curtains of light in the Aurora Reach
+    const aurora = 1 - Math.min(1, Math.abs(zonePos - 3));
+    if (aurora > 0.02) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 3; i++) {
+        ctx.strokeStyle = ['rgba(90,255,190,1)', 'rgba(90,200,255,1)', 'rgba(170,120,255,1)'][i];
+        ctx.globalAlpha = aurora * 0.07;
+        ctx.lineWidth = viewH * 0.13;
+        ctx.beginPath();
+        for (let x = -40; x <= viewW + 40; x += 40) ctx.lineTo(x, viewH * (0.2 + i * 0.12) + hill(x + W.camX * 0.05 + W.t * 14, 0.006, 32, i * 2));
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    }
+
     // ringed planet
     const px = viewW * 0.78 - ((W.camX * 0.015) % (viewW + 400)), py = 110 - defTop * 0.6 - (W.camY - defTop) * 0.03;
     ctx.globalCompositeOperation = 'lighter';
@@ -130,9 +178,9 @@ window.TetherDraw = function (canvas) {
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(px, py, 64, 13, -0.35, 0, Math.PI * 2); ctx.stroke();
 
-    drawLayer(W, 0.12, 380, 55, 0.004, 1.3, '#2a1650');
-    drawLayer(W, 0.3, 420, 45, 0.007, 4.1, '#200f3f');
-    drawLayer(W, 0.55, 455, 30, 0.012, 2.2, '#170a2e');
+    drawLayer(W, 0.12, 380, 55, 0.004, 1.3, pal[4]);
+    drawLayer(W, 0.3, 420, 45, 0.007, 4.1, pal[5]);
+    drawLayer(W, 0.55, 455, 30, 0.012, 2.2, pal[6]);
   }
 
   function drawLava(W) {
@@ -165,8 +213,56 @@ window.TetherDraw = function (canvas) {
 
   function inView(W, x, m = 60) { return x > W.camX - m && x < W.camX + viewW + m; }
 
+  // Solo extras that sit behind everything else: updrafts, rings, and your best-distance line.
+  function drawExtras(W, opts) {
+    for (const v of W.vents || []) {
+      if (!inView(W, v.x)) continue;
+      const g = ctx.createLinearGradient(0, VENT_TOP - 30, 0, FLOOR_Y);
+      g.addColorStop(0, 'rgba(255,190,110,0)');
+      g.addColorStop(1, 'rgba(255,170,90,0.42)');
+      ctx.fillStyle = g;
+      ctx.fillRect(v.x - VENT_HALF, VENT_TOP - 30, VENT_HALF * 2, FLOOR_Y - VENT_TOP + 30);
+      ctx.strokeStyle = '#ffe2b0';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 6; i++) { // chevrons streaming upwards
+        const k = (W.t * 0.8 + i / 6 + v.ph) % 1, y = FLOOR_Y - k * (FLOOR_Y - VENT_TOP), x = v.x + ((i % 3) - 1) * 24;
+        ctx.globalAlpha = Math.sin(k * Math.PI) * 0.75;
+        ctx.beginPath(); ctx.moveTo(x - 7, y + 6); ctx.lineTo(x, y); ctx.lineTo(x + 7, y + 6); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    for (const r of W.rings || []) {
+      if (!inView(W, r.x) || (r.used && r.pulse <= 0)) continue;
+      const s = 1 + (r.used ? (1 - r.pulse) * 1.2 : Math.sin(W.t * 5) * 0.05);
+      ctx.globalAlpha = r.used ? r.pulse : 1;
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = 'rgba(190,150,255,0.25)';
+      ctx.beginPath(); ctx.ellipse(r.x, r.y, RING_R * 0.55 * s, RING_R * s, 0.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#d9c2ff';
+      ctx.stroke();
+      ctx.beginPath(); // arrow: which way it throws you
+      ctx.moveTo(r.x - 5, r.y - 5); ctx.lineTo(r.x + 5, r.y - 3); ctx.lineTo(r.x, r.y + 6);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    if (opts.bestX && inView(W, opts.bestX, 90)) {
+      ctx.strokeStyle = 'rgba(255,243,196,0.55)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath(); ctx.moveTo(opts.bestX, -60); ctx.lineTo(opts.bestX, FLOOR_Y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#fff3c4';
+      ctx.font = '700 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(opts.bestLabel, opts.bestX, 46);
+    }
+  }
+
   function drawWorld(W, opts) {
     const p = W.p;
+    drawExtras(W, opts);
     const target = !W.rope && !W.dead ? findTarget(W) : null;
 
     // moving-lantern tracks
@@ -176,6 +272,12 @@ window.TetherDraw = function (canvas) {
     for (const a of W.anchors) {
       if (a.type !== 'moving' || a.broken || !inView(W, a.x)) continue;
       ctx.beginPath(); ctx.moveTo(a.x, a.by - a.amp); ctx.lineTo(a.x, a.by + a.amp); ctx.stroke();
+    }
+    // drifting mines: show the stretch they patrol
+    ctx.strokeStyle = 'rgba(255,90,110,0.3)';
+    for (const m of W.mines) {
+      if (m.amp < 8 || !inView(W, m.x)) continue;
+      ctx.beginPath(); ctx.moveTo(m.x, m.by - m.amp); ctx.lineTo(m.x, m.by + m.amp); ctx.stroke();
     }
     ctx.setLineDash([]);
 
@@ -209,6 +311,11 @@ window.TetherDraw = function (canvas) {
         ctx.moveTo(ax - 7, ay - 3); ctx.lineTo(ax - 2, ay); ctx.lineTo(ax - 4, ay + 6);
         ctx.moveTo(ax + 6, ay - 5); ctx.lineTo(ax + 2, ay - 1);
         ctx.stroke();
+        if (a.crack > 0) { // time left before it breaks
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(ax, ay, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (a.crack / 0.85)); ctx.stroke();
+        }
       }
     }
 
@@ -253,6 +360,16 @@ window.TetherDraw = function (canvas) {
     // extra things that live in the world (the AI's other sparks, a race ghost)
     if (opts.extra) opts.extra(ctx);
 
+    // a press with no lantern in reach: the rope shoots out and fizzles
+    if (opts.miss > 0 && !W.dead) {
+      const k = 1 - opts.miss;
+      ctx.strokeStyle = `rgba(216,251,255,${opts.miss * 0.8})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 90 * Math.min(1, k * 3), p.y - 110 * Math.min(1, k * 3)); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // rope
     if (W.rope) {
       const a = W.rope.a;
@@ -260,7 +377,7 @@ window.TetherDraw = function (canvas) {
       ctx.strokeStyle = 'rgba(160,240,255,0.18)';
       ctx.lineWidth = 8;
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(a.x, a.y); ctx.stroke();
-      ctx.strokeStyle = '#d8fbff';
+      ctx.strokeStyle = `rgb(${skinLine})`;
       ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(a.x, a.y); ctx.stroke();
     }
@@ -272,13 +389,15 @@ window.TetherDraw = function (canvas) {
       for (let i = 0; i < n; i++) {
         const q = W.trail[i];
         const k = (i + 1) / n;
-        glow(GLOW.player, q.x, q.y, 4 + k * 12, k * 0.35);
+        glow(skinGlow(W, i), q.x, q.y, 4 + k * 12, k * 0.35);
       }
-      glow(GLOW.player, p.x, p.y, 40, 0.8);
+      glow(skinGlow(W), p.x, p.y, 40, 0.8);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.fill();
+      // stretches along its path at speed
+      const st = clamp((Math.hypot(p.vx, p.vy) - 350) / 1600, 0, 0.3);
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, 7 * (1 + st), 7 * (1 - st * 0.6), Math.atan2(p.vy, p.vx), 0, Math.PI * 2); ctx.fill();
       // little eyes, looking where you're going
       const ang = Math.atan2(p.vy, p.vx);
       const ex = Math.cos(ang) * 2.5, ey = Math.sin(ang) * 2.5;
@@ -292,23 +411,32 @@ window.TetherDraw = function (canvas) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
 
-    // first-time hints
-    if (opts.hints && !W.dead) {
-      ctx.textAlign = 'center';
-      ctx.font = '700 20px system-ui, sans-serif';
-      if (!W.firstLatch && !W.dead) {
-        const a = W.anchors[0];
-        ctx.fillStyle = `rgba(255,255,255,${0.7 + Math.sin(W.t * 10) * 0.3})`;
-        ctx.fillText(matchMedia('(pointer: coarse)').matches ? 'HOLD the screen!' : 'HOLD Space or mouse!', a.x, a.y - 30);
-      } else if (W.releaseHintT > 0) {
-        ctx.fillStyle = `rgba(255,255,255,${Math.min(1, W.releaseHintT)})`;
-        ctx.fillText('...let go to fly!', p.x, p.y - 34);
-      }
+    // floating points
+    ctx.textAlign = 'center';
+    ctx.font = '800 16px system-ui, sans-serif';
+    for (const q of W.pops || []) {
+      ctx.globalAlpha = clamp(q.t * 2, 0, 1);
+      ctx.fillStyle = q.col;
+      ctx.fillText(q.text, q.x, q.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // coaching for new players
+    if (opts.hint && !W.dead) {
+      ctx.font = `800 ${opts.hint.big ? 26 + Math.sin(performance.now() / 70) * 2 : 18}px system-ui, sans-serif`;
+      ctx.lineWidth = 5;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(10,4,26,0.75)';
+      ctx.fillStyle = opts.hint.big ? '#ffd27a' : '#ffffff';
+      const hx = Math.max(p.x, W.camX + 120), hy = p.y + 48;
+      ctx.strokeText(opts.hint.text, hx, hy);
+      ctx.fillText(opts.hint.text, hx, hy);
     }
   }
 
   // Draw one frame of world W.
-  // opts.showTarget: ring the lantern a press would grab. opts.hints: first-run help text.
+  // opts.showTarget: ring the lantern a press would grab. opts.hint: { text, big } coaching text.
+  // opts.miss: 1..0 fading failed press. opts.bestX/bestLabel: a line at your best distance.
   // opts.extra(ctx): draw more things in world space, under the player.
   function render(W, realDt, opts = {}) {
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
@@ -327,12 +455,17 @@ window.TetherDraw = function (canvas) {
     if (W.banner) {
       const b = W.banner;
       b.t -= realDt;
-      const k = clamp(b.t / 1.6, 0, 1);
+      const k = clamp(b.t / (b.dur || 1.6), 0, 1);
       ctx.globalAlpha = Math.min(1, b.t * 2);
       ctx.textAlign = 'center';
       ctx.font = `800 ${Math.round(42 + (1 - k) * 10)}px system-ui, sans-serif`;
       ctx.fillStyle = '#fff3c4';
       ctx.fillText(b.text, viewW / 2, viewH * 0.3 - (1 - k) * 30);
+      if (b.sub) {
+        ctx.font = '600 19px system-ui, sans-serif';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(b.sub, viewW / 2, viewH * 0.3 - (1 - k) * 30 + 30);
+      }
       ctx.globalAlpha = 1;
       if (b.t <= 0) W.banner = null;
     }
@@ -364,7 +497,7 @@ window.TetherDraw = function (canvas) {
   }
 
   return {
-    ctx, view, GLOW, glow, resize, render, drawGhost,
+    ctx, view, GLOW, glow, resize, render, drawGhost, setSkin,
     get scale() { return scale; }, get viewW() { return viewW; }, get viewH() { return viewH; },
   };
 };

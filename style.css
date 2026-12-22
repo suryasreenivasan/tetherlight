@@ -202,10 +202,25 @@ kbd {
   .keys, .hint { display: none; }
 }
 
+/* goals and spark colours */
+.goals { list-style: none; margin: 4px 0 0; padding: 0; font-size: clamp(13px, 2.4vmin, 15px); line-height: 1.5; }
+.goals li::before { content: '○ '; opacity: 0.6; }
+.goals .got { color: #7dffb2; font-weight: 700; }
+.goals .got::before { content: ''; }
+#over-goals { margin: 0 0 8px; }
+.panel { cursor: default; }
+#skins { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 10px; }
+.skin { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); cursor: pointer; }
+.skin.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(127, 244, 255, 0.55); }
+.skin.locked { background: rgba(255, 255, 255, 0.06); border-style: dashed; opacity: 0.7; }
+#hud-mode { margin-top: 4px; font-size: clamp(13px, 2.4vmin, 16px); color: #ffd27a; }
+
 /* short screens (phones in landscape) */
 @media (max-height: 460px) {
   .screen { gap: 6px; padding: 10px; }
   .how { display: none; }
+  .final { font-size: 52px; }
+  #over-best, #over-race, #over-goals { margin-bottom: 0; }
   .tag { margin-bottom: 2px; }
 }
 @media (max-height: 460px) and (min-width: 600px) {
@@ -221,3 +236,7 @@ kbd {
 
 /* ?demo: only the canvas, for recording */
 body.demo #hud, body.demo #corner, body.demo .screen { display: none !important; }
+@media (max-width: 420px) {
+  #skins { gap: 6px; }
+  .skin { width: 26px; height: 26px; }
+}

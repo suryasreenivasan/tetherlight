@@ -23,6 +23,7 @@
     <div id="hud-score">0</div>
     <div id="hud-sub">0 m · ✦ 0</div>
     <div id="hud-ai" hidden></div>
+    <div id="hud-mode" hidden></div>
   </div>
 
   <div id="corner">
@@ -37,13 +38,21 @@
     <p class="tag">Hold to latch. Let go to fly.</p>
     <button id="btn-play" class="big">Play</button>
     <div class="row ai-row">
+      <button id="btn-daily" class="ghost" title="Everyone gets the same course today">Daily course<span id="daily-best"></span></button>
       <button id="btn-race" class="ghost">Race the AI</button>
+    </div>
+    <div class="row">
       <a class="ai-link" href="ai.html">Watch an AI learn to play →</a>
     </div>
     <p class="best">Best score: <b id="title-best">0</b></p>
-    <ul class="how">
+    <div id="progress" class="how panel" hidden>
+      <div id="skins" aria-label="Spark colours"></div>
+      <b>Next goals</b>
+      <ul id="title-goals" class="goals"></ul>
+    </div>
+    <ul id="how" class="how">
       <li><b>Hold</b> Space, the mouse or the screen to latch onto the nearest lantern.</li>
-      <li><b>Let go</b> to fling yourself. Holding reels the rope in, so you can pump for speed.</li>
+      <li><b>Let go</b> to fling yourself. Holding reels the rope in, so you build up speed.</li>
       <li>Stay out of the lava, dodge the spiky mines, grab <span class="spark">✦</span> sparks for +5.</li>
       <li class="legend"><i class="dot y"></i>lantern <i class="dot c"></i>moves <i class="dot p"></i>cracks after a moment</li>
     </ul>
@@ -62,9 +71,11 @@
     <p id="over-detail"></p>
     <p id="over-best"></p>
     <p id="over-race" hidden></p>
+    <ul id="over-goals" class="goals"></ul>
     <div class="row">
       <button id="btn-retry" class="big">Retry</button>
       <button id="btn-share" class="ghost">Share score</button>
+      <button id="btn-menu" class="ghost">Menu</button>
     </div>
     <p class="hint">Space / R to retry</p>
   </section>
@@ -76,6 +87,7 @@
   <script src="js/draw.js"></script>
   <script src="js/ai/brain.js"></script>
   <script src="js/ai/champion.js"></script>
+  <script src="js/goals.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
