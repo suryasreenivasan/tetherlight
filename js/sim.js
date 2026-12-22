@@ -16,6 +16,23 @@
   const START_X = 120;
   const GEM_POINTS = 5;
 
+  // Solo play (Play and the daily course) adds a few things on top of the base game: updrafts, boost
+  // rings, a push when a swing runs out of energy, and style points. They are all behind W.solo and
+  // draw from their own random generator, so the AI's world (and Race the AI) stays exactly the same.
+  const ARC_POINTS = 10, CLOSE_POINTS = 5, RING_POINTS = 10;
+  const VENT_TOP = 265;     // updrafts reach from the lava up to here
+  const VENT_HALF = 42;     // half the width of an updraft
+  const RING_R = 27;
+
+  // The scenery changes with distance. `sub` announces what's new there (solo only).
+  const ZONES = [
+    { m: 0, name: 'Ember Sea', sub: '' },
+    { m: 150, name: 'Geyser Fields', sub: 'updrafts lift you' },
+    { m: 400, name: 'Ring Belt', sub: 'fly through rings for a boost' },
+    { m: 800, name: 'Aurora Reach', sub: 'watch for high mines' },
+    { m: 1300, name: 'The Deep Night', sub: 'full difficulty. Good luck!' },
+  ];
+
   // ---------------------------------------------------------------- helpers
   function mulberry32(a) {
     return function () {
@@ -38,8 +55,9 @@
   // view:  the camera's size in world units, { w, top }. The course is built a little ahead of the
   //        camera. The game shares its live view; headless worlds use a landscape screen.
   // fx:    spawn particles (off when nobody is watching).
+  // solo:  add the solo-only extras (see above).
   // sound: called with sound effect names, e.g. (name, arg) => Sound[name](arg).
-  function newWorld({ demo = false, seed = randomSeed(), view = { w: 760, top: 0 }, fx = true, sound = null } = {}) {
+  function newWorld({ demo = false, seed = randomSeed(), view = { w: 760, top: 0 }, fx = true, sound = null, solo = false } = {}) {
     const W = {
       seed, rng: mulberry32(seed), view, fx, sound,
       demo,
@@ -53,6 +71,8 @@
       maxX: START_X, nextMilestone: 100, banner: null,
       slow: demo ? 1 : 0.45, firstLatch: false, releaseHintT: 0,
       shake: 0, flash: 0, dead: false, deadT: 0, cause: '',
+      solo, xrng: mulberry32(seed ^ 0x5bd1e995), vents: [], rings: [], pops: [],
+      bonus: 0, closeCalls: 0, arcs: 0, ringCount: 0, zone: 0,
     };
     addAnchor(W, 300, 150, 'normal');
     addAnchor(W, 530, 175, 'normal');
@@ -92,6 +112,75 @@
     }
   }
 
+  // Solo extras for one gap between lanterns. Never next to a mine: they should help, not trap you.
+  function addExtras(W, m, px, py, x, y) {
+    const roll = W.xrng(), spot = W.xrng();
+    const vx = lerp(px, x, 0.4 + spot * 0.25), ry = Math.max(70, (py + y) / 2 - 5 + spot * 35);
+    const clear = (cx, cy, dx, dy) => W.mines.every((q) => Math.abs(q.x - cx) > dx || Math.abs(q.by - cy) > dy + q.amp);
+    if (m > ZONES[1].m && roll < 0.24) {
+      if (clear(vx, 0, 75, 1e9)) W.vents.push({ x: vx, ph: spot * 6 });
+    } else if (m > ZONES[2].m && roll > 0.76) {
+      if (clear(vx, ry, 150, 90)) W.rings.push({ x: vx, y: ry, used: false, pulse: 0 });
+    }
+  }
+
+  function pop(W, x, y, text, col) { if (W.fx) W.pops.push({ x, y, text, col, t: 1.1 }); }
+
+  function stepExtras(W, dt) {
+    const p = W.p;
+    // Out of swing? Holding gives a push the way you're already going, so you never dangle for good.
+    if (W.rope && p.y > W.rope.a.y) {
+      const sp = Math.hypot(p.vx, p.vy);
+      if (sp < 390) {
+        const k = 430 * dt / (sp || 1);
+        if (sp < 20) p.vx += 430 * dt; else { p.vx += p.vx * k; p.vy += p.vy * k; }
+      }
+    }
+    for (const v of W.vents) {
+      if (!W.rope && p.y > VENT_TOP && Math.abs(p.x - v.x) < VENT_HALF && p.vy > -620) {
+        p.vy -= 3000 * dt;
+        if (!v.used) { v.used = true; sfx(W, 'vent'); }
+      }
+    }
+    for (const r of W.rings) {
+      if (r.pulse > 0) r.pulse -= dt * 2;
+      if (r.used || Math.hypot(r.x - p.x, r.y - p.y) > RING_R + 4) continue;
+      r.used = true;
+      r.pulse = 1;
+      W.ringCount++;
+      W.bonus += RING_POINTS;
+      const sp = clamp(Math.hypot(p.vx, p.vy) * 1.2, 600, 820);
+      p.vx = sp * 0.86;
+      p.vy = -sp * 0.5;
+      W.rope = null;
+      burst(W, r.x, r.y, 20, 'ring', 260, 0.6, 3);
+      pop(W, r.x, r.y - 34, `BOOST +${RING_POINTS}`, '#d9c2ff');
+      sfx(W, 'boost');
+    }
+    for (const m of W.mines) {
+      if (m.passed) continue;
+      const d = Math.hypot(m.x - p.x, m.y - p.y);
+      if (d < (m.near || 1e9)) m.near = d;
+      if (p.x < m.x + 45) continue;
+      m.passed = true;
+      if (m.near < 46 && !W.dead) {
+        W.closeCalls++;
+        W.bonus += CLOSE_POINTS;
+        pop(W, m.x, m.y - 24, `CLOSE! +${CLOSE_POINTS}`, '#ffb3be');
+        sfx(W, 'close');
+      }
+    }
+    while (W.zone + 1 < ZONES.length && meters(W.maxX) >= ZONES[W.zone + 1].m) {
+      W.zone++;
+      W.banner = { text: ZONES[W.zone].name, sub: ZONES[W.zone].sub, t: 2.6, dur: 2.6 };
+      sfx(W, 'milestone');
+    }
+    if (!W.vents.every((v) => v.x > W.camX - 250)) W.vents = W.vents.filter((v) => v.x > W.camX - 250);
+    if (!W.rings.every((r) => r.x > W.camX - 250)) W.rings = W.rings.filter((r) => r.x > W.camX - 250);
+    for (const q of W.pops) { q.t -= dt; q.y -= 32 * dt; }
+    if (W.pops.length && W.pops[0].t <= 0) W.pops.shift();
+  }
+
   // Keep building the course ahead of the camera. Difficulty ramps up with distance.
   function generate(W) {
     while (W.genX < W.camX + W.view.w + 700) {
@@ -120,6 +209,7 @@
       if (m > 650 && W.rng() < lerp(0, 0.3, d)) {
         W.mines.push({ x: lerp(px, x, 0.5), y: 0, by: Math.min(py, a.by) - rand(W, 45, 95), r: 12, ph: rand(W, 0, 6.28), amp: rand(W, 0, 25) });
       }
+      if (W.solo) addExtras(W, m, px, py, x, a.by);
       W.genX = x;
       W.lastY = a.by;
     }
@@ -155,6 +245,8 @@
     const p = W.p;
     if (W.rope) {
       const a = W.rope.a;
+      // Fully reeled in without enough speed to swing up? Drop off, or it would dangle there forever.
+      if (W.rope.len <= MIN_LEN && p.vx > 0 && p.x > a.x) return false;
       return !(p.vx > 0 && p.vy < 0 && p.x > a.x + W.rope.len * 0.45);
     }
     const a = findTarget(W);
@@ -225,7 +317,8 @@
         }
       } else if (!want && W.rope) {
         W.rope = null;
-        sfx(W, 'release');
+        if (p.vx > 0 && p.vy < 0) burst(W, p.x, p.y, Math.round(Math.hypot(p.vx, p.vy) / 60), 'player', 150, 0.4, 2);
+        sfx(W, 'release', Math.hypot(p.vx, p.vy));
       }
 
       p.vy += GRAV * dt;
@@ -260,6 +353,11 @@
           W.gemCount++;
           burst(W, g.x, g.y, 10, 'gem', 160, 0.45, 2.5);
           sfx(W, 'gem', W.combo);
+          if (W.solo && W.combo % 4 === 3) {
+            W.arcs++;
+            W.bonus += ARC_POINTS;
+            pop(W, g.x, g.y - 22, `FULL ARC +${ARC_POINTS}`, '#b8ffd6');
+          }
         }
       }
       for (const m of W.mines) {
@@ -271,8 +369,9 @@
       }
 
       if (p.x > W.maxX) W.maxX = p.x;
+      if (W.solo) stepExtras(W, dt);
       if (!W.demo && meters(W.maxX) >= W.nextMilestone) {
-        W.banner = { text: W.nextMilestone + ' m', t: 1.6 };
+        if (!W.banner) W.banner = { text: W.nextMilestone + ' m', t: 1.6, dur: 1.6 };
         W.nextMilestone += 100;
         sfx(W, 'milestone');
       }
@@ -303,10 +402,11 @@
     }
   }
 
-  const score = (W) => meters(W.maxX) + W.gemCount * GEM_POINTS;
+  const score = (W) => meters(W.maxX) + W.gemCount * GEM_POINTS + W.bonus;
 
   root.TetherSim = {
     WORLD_H, FLOOR_Y, GRAV, REEL, MIN_LEN, RANGE, MAX_SPEED, STEP, START_X, GEM_POINTS,
+    ZONES, VENT_TOP, VENT_HALF, RING_R,
     mulberry32, clamp, lerp, meters, score, randomSeed,
     newWorld, step, findTarget, botWantsHold,
   };

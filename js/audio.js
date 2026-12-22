@@ -70,7 +70,17 @@ window.Sound = (() => {
     unlock,
     setMuted,
     latch() { tone({ f: 520, f2: 880, dur: 0.09, type: 'triangle', vol: 0.18 }); },
-    release() { noise({ dur: 0.18, vol: 0.12, f: 700, f2: 2400, q: 2 }); },
+    release(speed = 500) { // faster flings whoosh louder and higher
+      const k = Math.min(1, speed / 900);
+      noise({ dur: 0.14 + k * 0.14, vol: 0.06 + k * 0.12, f: 500 + k * 400, f2: 1500 + k * 2200, q: 2 });
+    },
+    miss() { tone({ f: 210, f2: 140, dur: 0.09, type: 'triangle', vol: 0.09 }); },
+    close() { tone({ f: 1175, f2: 1760, dur: 0.12, type: 'triangle', vol: 0.13 }); },
+    vent() { noise({ dur: 0.5, vol: 0.13, f: 300, f2: 1300, q: 1 }); },
+    boost() {
+      tone({ f: 330, f2: 1320, dur: 0.28, type: 'triangle', vol: 0.16 });
+      noise({ dur: 0.35, vol: 0.12, f: 900, f2: 4000, q: 1.5 });
+    },
     gem(combo) {
       const base = 880 * Math.pow(2, Math.min(combo, 12) / 12); // pitch climbs with a spark streak
       tone({ f: base, dur: 0.07, type: 'square', vol: 0.05 });
