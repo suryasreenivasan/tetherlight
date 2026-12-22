@@ -2,9 +2,9 @@
 
 **Hold to latch. Let go to fly.** A one-button swing game for the browser. You play a little spark crossing an endless night sky over a lava sea. Hold to shoot a rope of light at the nearest lantern, swing, and let go at the right moment to fling yourself forward. How far can you get?
 
-[![Watch the 24-second explainer: I built a game, then trained an AI to beat it](assets/trailer-preview.webp)](https://suryasreenivasan.github.io/#trailer-tetherlight)
+[![Watch the 22-second trailer: hold to latch, let go to fly, then an AI learns to play it](assets/trailer-preview.webp)](https://suryasreenivasan.github.io/#trailer-tetherlight)
 
-**[▶ Watch the trailer with sound](https://suryasreenivasan.github.io/#trailer-tetherlight)** (24 seconds)
+**[▶ Watch the trailer with sound](https://suryasreenivasan.github.io/#trailer-tetherlight)** (22 seconds)
 
 ![Tetherlight gameplay](assets/gameplay.gif)
 
