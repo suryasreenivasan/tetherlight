@@ -94,7 +94,7 @@ python -m http.server 8000
 Then open http://localhost:8000 (the AI lab is http://localhost:8000/ai.html). Opening `index.html` straight from disk mostly works too, but some browsers block `localStorage` on `file://` pages, and the AI lab needs a server to train (on `file://` it can only show the pre-trained brain).
 
 Handy extras:
-- `?demo` hides the UI and lets the bot play (that's how the GIF above was recorded).
+- `?demo` hides the UI and lets the bot play.
 - In the dev console, `tetherlight.benchmark(300)` runs the bot headless for 300 simulated seconds and lists how far each run got. It's useful for checking that the generated course stays beatable after changing the difficulty.
 
 ## Deploy to GitHub Pages
