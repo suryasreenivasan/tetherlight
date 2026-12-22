@@ -20,13 +20,22 @@
 | Mute | `M` | 🔊 button | 🔊 button |
 | Retry after a crash | `Space` / `R` | Retry | Retry |
 
-- **Holding reels the rope in.** A shorter rope spins you faster, so you can pump for speed before you let go.
+- **Holding reels the rope in.** A shorter rope spins you faster, so you build up speed before you let go.
 - Lanterns come in three kinds: **gold** ones stay put, **cyan** ones bob up and down, and **pink** ones crack and break about a second after you grab them.
 - Fall in the lava or touch a spiky mine and the run is over.
-- **Score** = metres travelled + 5 per ✦ spark. Grab sparks quickly one after another and their chime climbs in pitch.
+- **Score** = metres travelled + 5 per ✦ spark + style points: **+10** for a full arc of 4 sparks in a row, **+5** for a close call with a mine, **+10** for a boost ring.
+- **New here?** Until you've made 3 good flings, time slows down at the moments that matter and the game tells you when to hold and when to let go.
 - Your best score is saved in your browser (`localStorage`). After a run, **Share score** copies a brag message with the link, or opens the share sheet on a phone.
 
 The course is generated as you go and gets harder with distance: lanterns spread further apart, more of them move or crack, mines show up low near the lava at first and later high in the air.
+
+The scenery and the toys change as you go: **Ember Sea**, then **Geyser Fields** (150 m, updrafts that lift you off the lava), **Ring Belt** (400 m, boost rings), **Aurora Reach** (800 m, high mines) and **The Deep Night** (1300 m, close to full difficulty).
+
+### Reasons to come back
+
+- **Daily course:** the date is the seed, so everyone gets the same course that day, with its own best score. Share your score and the link opens straight into it.
+- **8 goals**, from "reach 150 m" to "beat the AI in a race". Each one unlocks a colour for your spark.
+- **Your best distance** is marked on the course with a dashed line, so you can see it coming.
 
 ## Features
 
@@ -35,8 +44,8 @@ The course is generated as you go and gets harder with distance: lanterns spread
 - Every sound is synthesized live with the Web Audio API (oscillators plus filtered noise), with a mute toggle that is remembered.
 - Rope physics: a fixed 120 Hz timestep, with the rope modelled as a one-sided distance constraint (it pulls when taut and goes slack when it doesn't). Reeling in keeps your angular momentum, so you speed up.
 - Works with keyboard, mouse and multi-touch. The layout adapts to portrait and landscape phones and respects safe areas.
-- Title screen with an **autopilot bot** playing in the background (a simple hand-written policy, a nod to my [Mario RL agent](https://github.com/suryasreenivasan/mario-dqn)). It averages around 850 m.
-- Pause (also automatic when you switch tabs), game over screen, new-best celebration and a slow-motion first jump to teach the controls.
+- Title screen with an **autopilot bot** playing in the background (a simple hand-written policy, a nod to my [Mario RL agent](https://github.com/suryasreenivasan/mario-dqn)). It averages about 950 m.
+- Pause (also automatic when you switch tabs), game over screen, new-best celebration and slow-motion coaching for new players.
 
 ## AI mode: I built a game, then taught an AI to beat it
 
@@ -58,6 +67,10 @@ The **AI lab** (`ai.html`) trains an AI to play Tetherlight live in your browser
 | --- | --- | --- |
 | Pre-trained AI brain (generation 38) | **416 / 500 (83%)** | 1,900 m |
 | My hand-written autopilot | 25 / 500 (5%) | 931 m |
+
+The AI row and the autopilot row above come from the first measurement. The autopilot has since had a small fix (it could dangle under a lantern forever), so I measured both again on another 500 courses: the autopilot cleared 26 (5%) and averaged 954 m, and the same pre-trained brain cleared 419 (84%) and averaged 1,891 m.
+
+**Same game for you and the AI?** In **Race the AI**, yes: the same course and exactly the same physics. **Play** and the **Daily course** add extras the AI never sees: updrafts, boost rings, style points, and a gentle push when your swing runs out of energy.
 
 A fresh run usually passes the autopilot within about 10 generations and gets to around 1,800 to 1,900 m on the test courses after 40 to 60 generations. When it does crash, it's almost always a low moving mine. Results vary from run to run because evolution is random.
 
@@ -105,6 +118,7 @@ style.css       UI styling, responsive tweaks
 js/sim.js       the world: course generation and rope physics (no DOM, also runs headless)
 js/draw.js      all the drawing: sky, lanterns, lava, glow sprites
 js/game.js      game loop, input, UI flow
+js/goals.js     the goals and the spark colours they unlock
 js/audio.js     Web Audio sound effects
 ai.html         the AI lab page (ai.css styles it)
 js/ai/brain.js      the AI's senses and neural network, plus the referee that ends a run

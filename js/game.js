@@ -191,7 +191,7 @@
     const add = (cls, text) => { const li = document.createElement('li'); li.className = cls; li.textContent = text; el.appendChild(li); };
     for (const g of fresh) add('got', `✓ ${g.text}: ${g.skin} spark unlocked!`);
     const save = { days: store.get('days', 0) };
-    for (const g of GOALS.filter((x) => !done.has(x.id)).slice(0, Math.max(1, n - fresh.length))) {
+    for (const g of GOALS.filter((x) => !done.has(x.id) && !(x.solo && run && run.mode === 'race')).slice(0, Math.max(1, n - fresh.length))) {
       const v = run ? g.value(run, save) : 0;
       add('', g.text + (run && g.need > 1 ? ` (${v}/${g.need})` : ''));
     }

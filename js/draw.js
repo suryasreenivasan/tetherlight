@@ -215,6 +215,7 @@ window.TetherDraw = function (canvas) {
 
   // Solo extras that sit behind everything else: updrafts, rings, and your best-distance line.
   function drawExtras(W, opts) {
+    ctx.globalAlpha = 1; // the background leaves it low
     for (const v of W.vents || []) {
       if (!inView(W, v.x)) continue;
       const g = ctx.createLinearGradient(0, VENT_TOP - 30, 0, FLOOR_Y);
