@@ -10,7 +10,7 @@ html, body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: none;
+  touch-action: manipulation; /* pinch-zoom works on the menus; the game canvas turns it off */
   overscroll-behavior: none;
 }
 
@@ -231,6 +231,8 @@ kbd {
 .ai-row { margin-top: 2px; }
 .ai-row .ghost { padding: 9px 20px; font-size: clamp(15px, 2.6vmin, 17px); }
 .ai-link { color: #7ff4ff; font-size: 15px; font-weight: 700; }
+.more-link { color: #ffd27a; font-size: 15px; }
+.ai-link, .more-link { padding: 10px 4px; }
 #hud-ai { margin-top: 4px; font-size: clamp(13px, 2.4vmin, 16px); color: #ffd9a0; font-variant-numeric: tabular-nums; }
 #over-race { margin: 0 0 8px; font-size: 17px; font-weight: 700; color: #ffd9a0; }
 

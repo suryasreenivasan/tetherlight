@@ -63,6 +63,8 @@ body.lab #game { inset: auto; left: 0; top: 0; }
 #panel canvas { position: static; inset: auto; display: block; width: 100%; touch-action: pan-y; }
 
 .head .back { color: var(--ink-2); font-size: 14px; text-decoration: none; }
+.head .ways { display: flex; justify-content: space-between; gap: 16px; margin: 0; }
+.head .ways .back { padding: 6px 0; }
 .head .back:hover { color: var(--ink); text-decoration: underline; }
 .logo.small { margin: 10px 0 6px; font-size: 38px; }
 .intro { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
